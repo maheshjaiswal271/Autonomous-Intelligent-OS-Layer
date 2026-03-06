@@ -1,0 +1,19 @@
+[Unit]
+Description=AIOL Decision Engine — Policy Rule Evaluator
+After=aiol-ai-engine.service
+PartOf=aiol.target
+
+[Service]
+Type=simple
+User=aiol
+Group=aiol
+WorkingDirectory=/opt/aiol
+ExecStart=/opt/aiol/venv/bin/python -m decision_engine.service
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=aiol-decision
+
+[Install]
+WantedBy=aiol.target

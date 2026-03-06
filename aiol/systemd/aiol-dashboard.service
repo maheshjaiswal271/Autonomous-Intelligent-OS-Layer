@@ -1,0 +1,19 @@
+[Unit]
+Description=AIOL Control Dashboard — Web Interface
+After=aiol-telemetry.service
+PartOf=aiol.target
+
+[Service]
+Type=simple
+User=aiol
+Group=aiol
+WorkingDirectory=/opt/aiol
+ExecStart=/opt/aiol/venv/bin/python -m dashboard.api
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=aiol-dashboard
+
+[Install]
+WantedBy=aiol.target

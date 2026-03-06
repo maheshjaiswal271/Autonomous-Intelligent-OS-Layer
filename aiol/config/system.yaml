@@ -1,0 +1,96 @@
+# AIOL Global Configuration
+# Autonomous Intelligent Operating Layer
+
+system:
+  name: "AIOL"
+  version: "2.0.0"
+  data_dir: "data"          # relative to project root (works on Windows + Linux)
+  log_dir: "logs"
+  socket_dir: "data/sockets"
+
+# Service Ports (all local)
+ports:
+  telemetry:       8001
+  ai_engine:       8002
+  decision_engine: 8003
+  self_heal:       8004
+  security_guard:  8005
+  update_intel:    8006
+  dashboard:       8080
+
+# Telemetry Collection
+telemetry:
+  interval_seconds: 10        # Collect every 10s (was 5s — reduces CPU load)
+  retention_hours: 72         # Keep 3 days of raw data
+  anomaly_window: 60          # Samples for anomaly baseline
+  top_processes: 15           # Number of top processes to track
+
+# AI Engine
+ai_engine:
+  analysis_interval_seconds: 15  # Run AI analysis every 15s (staggered from telemetry)
+  anomaly_threshold: 0.65     # Score above = anomaly
+  crash_threshold: 0.80       # Probability above = pre-crash
+  retrain_interval_hours: 6   # Retrain models every 6 hours
+  min_training_samples: 200   # Lowered: train after ~30 min of data (was 500)
+
+# Decision Engine
+decision_engine:
+  safe_mode: false            # true = suggest only, false = auto-act
+  cooldown_seconds: 30        # Don't act on same process twice in N sec
+  max_actions_per_minute: 10  # Rate limit autonomous actions
+
+# Self-Healing
+self_heal:
+  restart_delay_seconds: 3
+  max_restart_attempts: 3
+  restart_window_minutes: 10  # Count restarts within this window
+  safe_kill_timeout: 10       # SIGTERM timeout before SIGKILL
+
+# Security Guard
+security_guard:
+  scan_interval_seconds: 30   # Scan every 30s (was 10s — open_files() is expensive on Windows)
+  file_entropy_threshold: 7.2    # High entropy = possible encryption
+  mass_file_change_threshold: 50 # Files changed/min = suspicious
+  suspicious_port_scan_threshold: 20  # Port scans per 30s
+  auto_quarantine: true           # Auto-freeze suspicious processes
+
+# Update Intelligence
+update_intelligence:
+  idle_cpu_threshold: 15      # CPU% below = system is idle
+  idle_check_interval: 300    # Check idle every 5 minutes
+  update_blackout_hours:      # Never update during these hours (9am-6pm)
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+
+# Dashboard
+dashboard:
+  sse_interval_seconds: 2     # Push SSE frame every 2s (was 1s)
+  max_alerts_display: 50
+  chart_history_points: 90    # Keep 90 data points on sparkline
+
+# Safety Overrides (ALWAYS respected, cannot be disabled)
+safety:
+  protected_processes:
+    - "systemd"
+    - "init"
+    - "kernel"
+    - "aiol-"
+    - "python"                # Don't kill our own services
+  protected_services:
+    - "ssh"
+    - "sshd"
+    - "networking"
+    - "NetworkManager"
+    - "winlogon"
+    - "lsass"
+    - "csrss"
+  manual_override: true       # Always allow human override
+  audit_log: true             # Log every AI decision

@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AIOL — Autonomous Intelligent OS Layer</title>
+  <style>
+    /* ── Design tokens ─────────────────────────────────────── */
+    :root {
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --card:      #21262d;
+      --border:    #30363d;
+      --accent:    #2f81f7;
+      --accent-d:  #1a6fd8;
+      --green:     #3fb950;
+      --yellow:    #d29922;
+      --red:       #f85149;
+      --purple:    #a371f7;
+      --text:      #e6edf3;
+      --muted:     #8b949e;
+      --font:      'Segoe UI', system-ui, -apple-system, sans-serif;
+      --radius:    10px;
+      --shadow:    0 1px 3px rgba(0,0,0,.4);
+    }
+    *  { margin:0; padding:0; box-sizing:border-box; }
+    body { background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.5; }
+
+    /* ── Layout ────────────────────────────────────────────── */
+    .layout { display:grid; grid-template-columns:230px 1fr; height:100vh; overflow:hidden; }
+    .sidebar { background:var(--surface); border-right:1px solid var(--border); display:flex; flex-direction:column; overflow:hidden; }
+    .main    { overflow-y:auto; padding:24px; background:var(--bg); }
+
+    /* ── Sidebar ────────────────────────────────────────────── */
+    .brand { padding:20px; border-bottom:1px solid var(--border); }
+    .brand-name { font-size:17px; font-weight:700; color:var(--accent); letter-spacing:.5px; }
+    .brand-sub  { font-size:11px; color:var(--muted); margin-top:1px; }
+
+    .nav { padding:12px 0; flex:1; overflow-y:auto; }
+    .nav-item {
+      display:flex; align-items:center; gap:10px;
+      padding:9px 16px; cursor:pointer;
+      color:var(--muted); border-left:3px solid transparent;
+      transition:color .12s, background .12s;
+      user-select:none;
+    }
+    .nav-item:hover  { color:var(--text); background:rgba(255,255,255,.04); }
+    .nav-item.active { color:var(--accent); background:rgba(47,129,247,.08); border-left-color:var(--accent); }
+    .nav-item .ico   { font-size:15px; width:18px; text-align:center; flex-shrink:0; }
+    .nav-label { font-size:13.5px; font-weight:500; }
+
+    /* ── Live status area ──────────────────────────────────── */
+    .sidebar-footer { padding:14px 16px; border-top:1px solid var(--border); }
+    .live-row { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+    .live-dot { width:8px; height:8px; border-radius:50%; background:var(--border); flex-shrink:0; transition:background .3s; }
+    .live-dot.ok  { background:var(--green); box-shadow:0 0 0 3px rgba(63,185,80,.2); animation:pulse 2.5s infinite; }
+    .live-dot.err { background:var(--red); }
+    .live-text { font-size:12px; color:var(--muted); }
+    @keyframes pulse { 0%,100%{box-shadow:0 0 0 3px rgba(63,185,80,.2)} 50%{box-shadow:0 0 0 6px rgba(63,185,80,0)} }
+
+    .mode-badge { padding:6px 12px; border-radius:6px; font-size:12px; font-weight:600; text-align:center; }
+    .mode-badge.autonomous { background:rgba(63,185,80,.12); color:var(--green); border:1px solid rgba(63,185,80,.25); }
+    .mode-badge.safe       { background:rgba(210,153,34,.12); color:var(--yellow); border:1px solid rgba(210,153,34,.25); }
+
+    /* ── Sections ───────────────────────────────────────────── */
+    .section { display:none; }
+    .section.active { display:block; animation:fadein .15s ease; }
+    @keyframes fadein { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
+
+    /* ── Page header ────────────────────────────────────────── */
+    .page-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:22px; }
+    .page-title  { font-size:20px; font-weight:600; }
+    .page-meta   { font-size:12px; color:var(--muted); }
+
+    /* ── Grid helpers ───────────────────────────────────────── */
+    .g4 { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:16px; }
+    .g3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:16px; }
+    .g2 { display:grid; grid-template-columns:repeat(2,1fr); gap:14px; margin-bottom:16px; }
+    .g1 { margin-bottom:16px; }
+    @media(max-width:1200px) { .g4{grid-template-columns:repeat(2,1fr)} }
+    @media(max-width:900px)  { .g4,.g3,.g2{grid-template-columns:1fr} }
+
+    /* ── Cards ──────────────────────────────────────────────── */
+    .card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:18px; box-shadow:var(--shadow); }
+    .card-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+    .card-title  { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); }
+
+    /* ── Metric cards ───────────────────────────────────────── */
+    .metric-val  { font-size:30px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; }
+    .metric-sub  { font-size:12px; color:var(--muted); margin-top:5px; }
+    .metric-trend { font-size:11px; margin-top:4px; }
+    .trend-up   { color:var(--red); }
+    .trend-down { color:var(--green); }
+    .trend-flat { color:var(--muted); }
+
+    /* ── Progress bar ───────────────────────────────────────── */
+    .bar-wrap { height:5px; background:var(--border); border-radius:3px; margin-top:14px; overflow:hidden; }
+    .bar-fill { height:100%; border-radius:3px; transition:width .6s cubic-bezier(.4,0,.2,1); }
+    .bar-green  { background:var(--green); }
+    .bar-yellow { background:var(--yellow); }
+    .bar-red    { background:var(--red); }
+    .bar-blue   { background:var(--accent); }
+    .bar-purple { background:var(--purple); }
+
+    /* ── Canvas charts ──────────────────────────────────────── */
+    .chart-wrap { position:relative; height:160px; margin-top:4px; }
+    canvas { display:block; width:100% !important; }
+
+    /* ── Service grid ───────────────────────────────────────── */
+    .svc-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+    .svc-card { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:12px 14px; display:flex; align-items:center; gap:10px; }
+    .svc-dot  { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+    .svc-dot.ok  { background:var(--green); box-shadow:0 0 0 3px rgba(63,185,80,.2); }
+    .svc-dot.err { background:var(--red); }
+    .svc-info .svc-name { font-size:13px; font-weight:500; }
+    .svc-info .svc-sub  { font-size:11px; color:var(--muted); }
+
+    /* ── Alert list ─────────────────────────────────────────── */
+    .alert-list { display:flex; flex-direction:column; gap:7px; max-height:240px; overflow-y:auto; }
+    .alert-item { display:flex; gap:10px; padding:10px 12px; border-radius:8px; border-left:3px solid; align-items:flex-start; }
+    .alert-item.critical { background:rgba(248,81,73,.07);  border-color:var(--red); }
+    .alert-item.high     { background:rgba(210,153,34,.07); border-color:var(--yellow); }
+    .alert-item.warning  { background:rgba(210,153,34,.07); border-color:var(--yellow); }
+    .alert-item.info     { background:rgba(47,129,247,.07); border-color:var(--accent); }
+    .alert-msg  { font-size:13px; flex:1; word-break:break-word; }
+    .alert-meta { font-size:11px; color:var(--muted); margin-top:3px; }
+    .alert-badge { font-size:10px; font-weight:700; text-transform:uppercase; padding:2px 6px; border-radius:4px; flex-shrink:0; margin-top:1px; }
+    .badge-critical { background:rgba(248,81,73,.18); color:var(--red); }
+    .badge-warning  { background:rgba(210,153,34,.18); color:var(--yellow); }
+    .badge-info     { background:rgba(47,129,247,.18); color:var(--accent); }
+
+    /* ── Tables ─────────────────────────────────────────────── */
+    .table-wrap { overflow-x:auto; }
+    table  { width:100%; border-collapse:collapse; }
+    thead th { text-align:left; padding:9px 12px; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); border-bottom:1px solid var(--border); white-space:nowrap; }
+    tbody td { padding:9px 12px; border-bottom:1px solid rgba(255,255,255,.04); font-size:13px; }
+    tbody tr:last-child td { border-bottom:none; }
+    tbody tr:hover td { background:rgba(255,255,255,.025); }
+    .num { font-variant-numeric:tabular-nums; }
+
+    /* ── Status tags ────────────────────────────────────────── */
+    .tag { display:inline-block; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:600; text-transform:uppercase; }
+    .tag-green  { background:rgba(63,185,80,.14);  color:var(--green); }
+    .tag-yellow { background:rgba(210,153,34,.14); color:var(--yellow); }
+    .tag-red    { background:rgba(248,81,73,.14);  color:var(--red); }
+    .tag-muted  { background:rgba(139,148,158,.12);color:var(--muted); }
+
+    /* ── Buttons ────────────────────────────────────────────── */
+    .btn { padding:8px 16px; border-radius:7px; border:none; cursor:pointer; font-size:13px; font-weight:500; transition:all .12s; display:inline-flex; align-items:center; gap:6px; }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    .btn-primary { background:var(--accent); color:#fff; }
+    .btn-primary:hover:not(:disabled) { background:var(--accent-d); }
+    .btn-danger  { background:rgba(248,81,73,.12); color:var(--red); border:1px solid rgba(248,81,73,.3); }
+    .btn-danger:hover:not(:disabled)  { background:rgba(248,81,73,.22); }
+    .btn-ghost   { background:transparent; color:var(--muted); border:1px solid var(--border); }
+    .btn-ghost:hover:not(:disabled)   { color:var(--text); border-color:var(--muted); }
+    .btn-sm { padding:4px 10px; font-size:12px; }
+
+    /* ── Toggle switch ──────────────────────────────────────── */
+    .toggle-row { display:flex; align-items:center; justify-content:space-between; padding:13px 0; border-bottom:1px solid var(--border); }
+    .toggle-row:last-child { border-bottom:none; }
+    .toggle-info .toggle-label { font-size:13px; font-weight:500; }
+    .toggle-info .toggle-desc  { font-size:12px; color:var(--muted); margin-top:2px; }
+    .switch { width:38px; height:21px; border-radius:11px; background:var(--border); position:relative; cursor:pointer; transition:background .2s; flex-shrink:0; }
+    .switch.on { background:var(--green); }
+    .switch::after { content:''; position:absolute; width:17px; height:17px; border-radius:50%; background:#fff; top:2px; left:2px; transition:left .2s; box-shadow:0 1px 3px rgba(0,0,0,.3); }
+    .switch.on::after { left:19px; }
+
+    /* ── KV info row ────────────────────────────────────────── */
+    .kv-row { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--border); }
+    .kv-row:last-child { border-bottom:none; }
+    .kv-label { font-size:13px; color:var(--muted); }
+    .kv-val   { font-size:13px; font-weight:500; font-variant-numeric:tabular-nums; }
+
+    /* ── Loading skeleton ───────────────────────────────────── */
+    .skeleton { background:linear-gradient(90deg, var(--card) 25%, var(--border) 50%, var(--card) 75%); background-size:200% 100%; animation:shimmer 1.4s infinite; border-radius:6px; }
+    @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+    .skel-val  { height:36px; width:80px; margin-bottom:6px; }
+    .skel-sub  { height:14px; width:120px; }
+    .skel-bar  { height:5px;  width:100%; margin-top:14px; }
+
+    /* ── Toast ──────────────────────────────────────────────── */
+    #toast { position:fixed; bottom:22px; right:22px; background:var(--card); border:1px solid var(--border);
+             padding:11px 18px; border-radius:9px; font-size:13px; max-width:340px;
+             transform:translateY(80px); transition:transform .25s cubic-bezier(.4,0,.2,1); z-index:9999; box-shadow:0 4px 16px rgba(0,0,0,.4); }
+    #toast.show { transform:translateY(0); }
+    #toast.ok   { border-color:rgba(63,185,80,.5); }
+    #toast.err  { border-color:rgba(248,81,73,.5); }
+
+    /* ── Empty state ────────────────────────────────────────── */
+    .empty { text-align:center; padding:36px; color:var(--muted); }
+    .empty-ico { font-size:32px; margin-bottom:8px; }
+    .empty-msg { font-size:13px; }
+
+    /* ── Scrollbar ──────────────────────────────────────────── */
+    ::-webkit-scrollbar { width:5px; height:5px; }
+    ::-webkit-scrollbar-track { background:transparent; }
+    ::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+  </style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- ── Sidebar ────────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-name">AIOL</div>
+      <div class="brand-sub">Autonomous Intelligent OS Layer</div>
+    </div>
+
+    <nav class="nav">
+      <div class="nav-item active" data-section="overview">
+        <span class="ico">&#x25A6;</span>
+        <span class="nav-label">Overview</span>
+      </div>
+      <div class="nav-item" data-section="processes">
+        <span class="ico">&#x2699;</span>
+        <span class="nav-label">Processes</span>
+      </div>
+      <div class="nav-item" data-section="security">
+        <span class="ico">&#x1F6E1;</span>
+        <span class="nav-label">Security</span>
+      </div>
+      <div class="nav-item" data-section="decisions">
+        <span class="ico">&#x1F9E0;</span>
+        <span class="nav-label">AI Decisions</span>
+      </div>
+      <div class="nav-item" data-section="updates">
+        <span class="ico">&#x21BB;</span>
+        <span class="nav-label">Updates</span>
+      </div>
+      <div class="nav-item" data-section="control">
+        <span class="ico">&#x26A1;</span>
+        <span class="nav-label">Control Panel</span>
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="live-row">
+        <div class="live-dot" id="live-dot"></div>
+        <span class="live-text" id="live-text">Connecting…</span>
+      </div>
+      <div class="mode-badge autonomous" id="mode-badge">AUTONOMOUS</div>
+    </div>
+  </aside>
+
+  <!-- ── Main content ────────────────────────────────────── -->
+  <main class="main">
+
+    <!-- ─── OVERVIEW ──────────────────────────────────────── -->
+    <div id="sec-overview" class="section active">
+      <div class="page-header">
+        <h2 class="page-title">System Overview</h2>
+        <span class="page-meta" id="last-tick">Waiting for data…</span>
+      </div>
+
+      <!-- Metric cards row -->
+      <div class="g4">
+        <!-- CPU -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">CPU Usage</span>
+            <span id="cpu-cores" style="font-size:11px;color:var(--muted)"></span>
+          </div>
+          <div id="cpu-val" class="metric-val">—</div>
+          <div id="cpu-sub" class="metric-sub">Loading…</div>
+          <div class="bar-wrap"><div id="cpu-bar" class="bar-fill bar-green" style="width:0%"></div></div>
+        </div>
+        <!-- Memory -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Memory</span>
+            <span id="swap-val" style="font-size:11px;color:var(--muted)"></span>
+          </div>
+          <div id="mem-val" class="metric-val">—</div>
+          <div id="mem-sub" class="metric-sub">Loading…</div>
+          <div class="bar-wrap"><div id="mem-bar" class="bar-fill bar-blue" style="width:0%"></div></div>
+        </div>
+        <!-- Processes -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">Processes</span></div>
+          <div id="proc-val" class="metric-val">—</div>
+          <div id="proc-sub" class="metric-sub">Running</div>
+          <div id="proc-top" style="margin-top:12px;font-size:12px;color:var(--muted)"></div>
+        </div>
+        <!-- Uptime / Disk -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">System</span></div>
+          <div id="uptime-val" class="metric-val">—</div>
+          <div class="metric-sub">Hours uptime</div>
+          <div id="disk-info" style="margin-top:10px;font-size:12px;color:var(--muted)"></div>
+        </div>
+      </div>
+
+      <!-- Sparkline charts -->
+      <div class="g2">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">CPU History</span>
+            <span id="cpu-avg" style="font-size:12px;color:var(--muted)"></span>
+          </div>
+          <div class="chart-wrap"><canvas id="cpu-chart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Memory History</span>
+            <span id="mem-avg" style="font-size:12px;color:var(--muted)"></span>
+          </div>
+          <div class="chart-wrap"><canvas id="mem-chart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Services + Alerts -->
+      <div class="g2">
+        <div class="card">
+          <div class="card-header"><span class="card-title">Services</span></div>
+          <div class="svc-grid" id="svc-grid">
+            <div class="skeleton" style="height:60px;border-radius:8px"></div>
+            <div class="skeleton" style="height:60px;border-radius:8px"></div>
+            <div class="skeleton" style="height:60px;border-radius:8px"></div>
+            <div class="skeleton" style="height:60px;border-radius:8px"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Recent Alerts</span>
+            <span id="alert-badge" style="font-size:12px;color:var(--red);font-weight:700"></span>
+          </div>
+          <div class="alert-list" id="alerts-list">
+            <div class="empty"><div class="empty-ico">&#x2705;</div><div class="empty-msg">No active alerts</div></div>
+          </div>
+        </div>
+      </div>
+    </div><!-- /overview -->
+
+    <!-- ─── PROCESSES ─────────────────────────────────────── -->
+    <div id="sec-processes" class="section">
+      <div class="page-header">
+        <h2 class="page-title">Process Monitor</h2>
+        <span class="page-meta">Live · updates every 2s</span>
+      </div>
+      <div class="card g1">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>PID</th><th>Name</th><th>CPU %</th><th>MEM %</th>
+                <th>Status</th><th>User</th><th>Threads</th>
+              </tr>
+            </thead>
+            <tbody id="proc-tbody">
+              <tr><td colspan="7" style="text-align:center;padding:30px;color:var(--muted)">Waiting for data…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── SECURITY ──────────────────────────────────────── -->
+    <div id="sec-security" class="section">
+      <div class="page-header">
+        <h2 class="page-title">Security Monitor</h2>
+        <button class="btn btn-ghost btn-sm" onclick="loadSecurity()">&#x21BB; Refresh</button>
+      </div>
+      <div class="g2">
+        <div class="card">
+          <div class="card-header"><span class="card-title">Quarantined Processes</span></div>
+          <div id="quarantine-list">
+            <div class="empty"><div class="empty-ico">&#x1F512;</div><div class="empty-msg">No quarantined processes</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Security Events</span></div>
+          <div id="sec-events" style="max-height:320px;overflow-y:auto">
+            <div class="empty"><div class="empty-ico">&#x1F50D;</div><div class="empty-msg">No events recorded</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── AI DECISIONS ──────────────────────────────────── -->
+    <div id="sec-decisions" class="section">
+      <div class="page-header">
+        <h2 class="page-title">AI Decision Log</h2>
+        <span class="page-meta">Live · synced from stream</span>
+      </div>
+      <div class="card g1">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Time</th><th>Trigger</th><th>Target</th><th>Action</th><th>Score</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody id="decisions-tbody">
+              <tr><td colspan="7" style="text-align:center;padding:30px;color:var(--muted)">Waiting for data…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── UPDATES ───────────────────────────────────────── -->
+    <div id="sec-updates" class="section">
+      <div class="page-header">
+        <h2 class="page-title">Update Intelligence</h2>
+        <button class="btn btn-primary btn-sm" onclick="triggerUpdate()">&#x25B6; Run Now</button>
+      </div>
+      <div class="g2">
+        <div class="card">
+          <div class="card-header"><span class="card-title">Status</span></div>
+          <div id="upd-status"><div class="empty"><div class="empty-ico">&#x1F4E6;</div></div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Best Idle Windows</span></div>
+          <div id="upd-schedule">Loading…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── CONTROL PANEL ─────────────────────────────────── -->
+    <div id="sec-control" class="section">
+      <div class="page-header"><h2 class="page-title">Control Panel</h2></div>
+      <div class="g2">
+
+        <!-- Autonomous control -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">Autonomous Control</span></div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <div class="toggle-label">Safe Mode</div>
+              <div class="toggle-desc">AI suggests only — no automatic execution</div>
+            </div>
+            <div class="switch" id="safe-switch" onclick="toggleSafeMode()"></div>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <div class="toggle-label">Auto Quarantine</div>
+              <div class="toggle-desc">Freeze processes with ransomware-like behavior</div>
+            </div>
+            <div class="switch on"></div>
+          </div>
+        </div>
+
+        <!-- Emergency -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">Emergency Controls</span></div>
+          <div style="display:flex;flex-direction:column;gap:10px;padding-top:4px">
+            <button class="btn btn-danger" style="justify-content:center" onclick="emergencyStop()">
+              &#x26D4; EMERGENCY STOP — Halt All Autonomous Actions
+            </button>
+            <button class="btn btn-ghost" style="justify-content:center" onclick="triggerRetrain()">
+              &#x1F9E0; Force AI Model Retrain
+            </button>
+          </div>
+        </div>
+
+        <!-- AI model status -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">AI Model Status</span></div>
+          <div id="ai-status">
+            <div class="empty"><div class="empty-ico">&#x1F916;</div></div>
+          </div>
+        </div>
+
+        <!-- System info -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">System Info</span></div>
+          <div id="sys-info">
+            <div class="empty"><div class="empty-ico">&#x1F5A5;</div></div>
+          </div>
+        </div>
+
+      </div>
+    </div><!-- /control -->
+
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+// ── State ──────────────────────────────────────────────────────────────
+let lastFrame   = null;
+let cpuHist     = [];
+let memHist     = [];
+let safeModeOn  = false;
+let activeSection = 'overview';
+
+// ── Helpers ────────────────────────────────────────────────────────────
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function el(id)   { return document.getElementById(id); }
+function txt(id,v){ const e=el(id); if(e) e.textContent=String(v==null?'—':v); }
+function html(id,v){ const e=el(id); if(e) e.innerHTML=v; }
+function fmt(ts)   { return ts ? new Date(ts*1000).toLocaleTimeString() : '?'; }
+
+function barCls(pct) {
+  return pct>=90 ? 'bar-red' : pct>=70 ? 'bar-yellow' : 'bar-green';
+}
+function setBar(id, pct) {
+  const e = el(id);
+  if (!e) return;
+  e.style.width = Math.min(pct,100) + '%';
+  e.className = 'bar-fill ' + barCls(pct);
+}
+function fmtPct(v)  { return v != null ? v.toFixed(1)+'%' : '—'; }
+function fmtGb(v)   { return v != null ? v.toFixed(1)+' GB' : '—'; }
+function avg(arr)   { return arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : 0; }
+
+// ── Toast ──────────────────────────────────────────────────────────────
+let _toastTimer;
+function toast(msg, type, dur) {
+  type = type || 'ok'; dur = dur || 3000;
+  const t = el('toast');
+  t.textContent = msg;
+  t.className = 'show ' + type;
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => t.className = '', dur);
+}
+
+// ── Navigation ─────────────────────────────────────────────────────────
+document.querySelectorAll('.nav-item').forEach(function(item) {
+  item.addEventListener('click', function() {
+    const sec = this.dataset.section;
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    el('sec-' + sec).classList.add('active');
+    this.classList.add('active');
+    activeSection = sec;
+
+    // On-demand sections
+    if (sec === 'security') loadSecurity();
+    if (sec === 'updates')  loadUpdates();
+
+    // Re-render from cached frame
+    if (lastFrame) {
+      if (sec === 'processes') renderProcesses(lastFrame.top_processes || []);
+      if (sec === 'decisions') renderDecisions(lastFrame.decisions     || []);
+      if (sec === 'control')   renderControl(lastFrame);
+    }
+  });
+});
+
+// ── Canvas sparkline ───────────────────────────────────────────────────
+function drawChart(id, data, color) {
+  const cvs = el(id);
+  if (!cvs || data.length < 2) return;
+  const ctx = cvs.getContext('2d');
+  const W = cvs.width  = cvs.offsetWidth  || cvs.parentElement.offsetWidth || 400;
+  const H = cvs.height = 150;
+  ctx.clearRect(0, 0, W, H);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(48,54,61,.8)'; ctx.lineWidth = 1;
+  [25,50,75,100].forEach(function(pct) {
+    const y = H - pct/100*H;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+    ctx.fillStyle = 'rgba(139,148,158,.5)'; ctx.font = '9px sans-serif';
+    ctx.fillText(pct+'%', 3, y-2);
+  });
+
+  // Line
+  const step = W / (data.length-1);
+  ctx.beginPath();
+  data.forEach(function(v,i) {
+    const x = i*step, y = H - Math.min(Math.max(v,0),100)/100*H;
+    i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  });
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+
+  // Gradient fill
+  const last_x = (data.length-1)*step;
+  const last_y  = H - Math.min(Math.max(data[data.length-1],0),100)/100*H;
+  const grad = ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0, color+'55');
+  grad.addColorStop(1, color+'00');
+  ctx.lineTo(last_x,H); ctx.lineTo(0,H); ctx.closePath();
+  ctx.fillStyle = grad; ctx.fill();
+}
+
+// ── Render Overview ────────────────────────────────────────────────────
+function renderOverview(frame) {
+  const s = frame.snapshot || {};
+  const cpu = s.cpu  != null ? s.cpu  : 0;
+  const mem = s.memory != null ? s.memory : 0;
+
+  // CPU card
+  txt('cpu-val',  fmtPct(cpu));
+  txt('cpu-sub',  (s.cpu_freq_mhz || '?') + ' MHz');
+  txt('cpu-cores', (s.cpu_count || '?') + ' cores');
+  setBar('cpu-bar', cpu);
+
+  // Memory card
+  txt('mem-val',  fmtPct(mem));
+  txt('mem-sub',  fmtGb(s.mem_used_gb) + ' / ' + fmtGb(s.mem_total_gb));
+  txt('swap-val', s.swap_percent != null ? 'Swap '+s.swap_percent.toFixed(0)+'%' : '');
+  setBar('mem-bar', mem);
+
+  // Processes card
+  txt('proc-val', s.process_count != null ? s.process_count : '—');
+  txt('proc-sub', 'Running');
+  // Show top process name
+  const top = (frame.top_processes || [])[0];
+  if (top) {
+    txt('proc-top', 'Top: ' + top.name + ' (' + top.cpu_percent.toFixed(1) + '%)');
+  }
+
+  // System card
+  txt('uptime-val', s.uptime_hours != null ? s.uptime_hours : '—');
+  // Disk usage — show first drive
+  const drives = Object.entries(s.disk_usage || {});
+  if (drives.length) {
+    const [mp, d] = drives[0];
+    el('disk-info').textContent = mp + ': ' + d.used_gb + ' / ' + d.total_gb + ' GB (' + d.percent + '%)';
+    // color if critical
+    el('disk-info').style.color = d.percent > 90 ? 'var(--red)' : d.percent > 75 ? 'var(--yellow)' : 'var(--muted)';
+  }
+
+  // Sparklines
+  cpuHist.push(cpu); memHist.push(mem);
+  if (cpuHist.length > 90) { cpuHist.shift(); memHist.shift(); }
+  drawChart('cpu-chart', cpuHist, '#2f81f7');
+  drawChart('mem-chart', memHist, '#3fb950');
+  txt('cpu-avg', cpuHist.length > 1 ? 'avg ' + avg(cpuHist).toFixed(1) + '%' : '');
+  txt('mem-avg', memHist.length > 1 ? 'avg ' + avg(memHist).toFixed(1) + '%' : '');
+
+  // Services
+  const svcs = {
+    'Telemetry':      {d: frame.services && frame.services.telemetry,      sub: '8001'},
+    'AI Engine':      {d: frame.services && frame.services.ai_engine,      sub: '8002'},
+    'Security Guard': {d: frame.services && frame.services.security_guard, sub: '8005'},
+    'Update Intel':   {d: frame.services && frame.services.update_intel,   sub: '8006'},
+  };
+  html('svc-grid', Object.entries(svcs).map(function(e) {
+    const name = e[0], info = e[1].d, port = e[1].sub;
+    const ok   = info && info.running === true;
+    const sub  = ok ? (info.status || 'running') : 'offline';
+    return '<div class="svc-card">' +
+      '<div class="svc-dot '+(ok?'ok':'err')+'"></div>' +
+      '<div class="svc-info">' +
+        '<div class="svc-name">'+esc(name)+'</div>' +
+        '<div class="svc-sub">'+esc(sub)+' &middot; :'+port+'</div>' +
+      '</div></div>';
+  }).join(''));
+
+  // Alerts
+  const alerts = (frame.recent_alerts || []).filter(function(a){ return !a.resolved; });
+  el('alert-badge').textContent = alerts.length || '';
+  if (!alerts.length) {
+    html('alerts-list', '<div class="empty"><div class="empty-ico">&#x2705;</div><div class="empty-msg">All clear</div></div>');
+  } else {
+    html('alerts-list', alerts.slice(0,8).map(function(a) {
+      const lvl = (a.level||'info').toLowerCase();
+      const bcls = lvl==='critical'?'badge-critical':lvl==='warning'||lvl==='high'?'badge-warning':'badge-info';
+      const icls = lvl==='critical'?'critical':lvl==='warning'||lvl==='high'?'warning':'info';
+      return '<div class="alert-item '+icls+'">' +
+        '<span class="alert-badge '+bcls+'">'+esc(lvl)+'</span>' +
+        '<div><div class="alert-msg">'+esc(a.message)+'</div>' +
+        '<div class="alert-meta">'+esc(a.service)+' &middot; '+fmt(a.timestamp)+'</div></div>' +
+      '</div>';
+    }).join(''));
+  }
+
+  txt('last-tick', 'Live \u2022 ' + new Date().toLocaleTimeString());
+}
+
+// ── Render Processes ───────────────────────────────────────────────────
+function renderProcesses(procs) {
+  if (!procs || !procs.length) {
+    html('proc-tbody', '<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--muted)">No process data yet</td></tr>');
+    return;
+  }
+  html('proc-tbody', procs.map(function(p) {
+    const cpu   = (p.cpu_percent  || 0).toFixed(1);
+    const mem   = (p.mem_percent  || 0).toFixed(1);
+    const cpuCl = p.cpu_percent>80?'var(--red)':p.cpu_percent>50?'var(--yellow)':'var(--text)';
+    const st    = (p.status || 'unknown').toLowerCase();
+    const stCl  = st==='running'?'tag-green':st==='sleeping'||st==='idle'?'tag-muted':'tag-yellow';
+    return '<tr>' +
+      '<td class="num" style="color:var(--muted)">'+esc(p.pid)+'</td>' +
+      '<td style="font-weight:500;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(p.name)+'</td>' +
+      '<td class="num"><span style="color:'+cpuCl+'">'+cpu+'%</span></td>' +
+      '<td class="num">'+mem+'%</td>' +
+      '<td><span class="tag '+stCl+'">'+esc(st)+'</span></td>' +
+      '<td style="color:var(--muted)">'+esc(p.username||'?')+'</td>' +
+      '<td class="num" style="color:var(--muted)">'+esc(p.threads||0)+'</td>' +
+    '</tr>';
+  }).join(''));
+}
+
+// ── Render Decisions ───────────────────────────────────────────────────
+function renderDecisions(decisions) {
+  if (!decisions || !decisions.length) {
+    html('decisions-tbody', '<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--muted)">No decisions yet — AI is learning</td></tr>');
+    return;
+  }
+  html('decisions-tbody', decisions.map(function(d) {
+    const pending  = d.approved_by === 'pending_human' && !d.executed;
+    const execCl   = d.executed ? 'tag-green' : pending ? 'tag-yellow' : 'tag-muted';
+    const execLbl  = d.executed ? 'Executed'  : pending ? 'Pending'    : 'Suggested';
+    return '<tr>' +
+      '<td class="num" style="color:var(--muted);white-space:nowrap">'+fmt(d.timestamp)+'</td>' +
+      '<td>'+esc(d.trigger_type||'?')+'</td>' +
+      '<td style="font-weight:500">'+esc(d.target||'?')+'</td>' +
+      '<td>'+esc(d.action||'?')+'</td>' +
+      '<td class="num">'+(d.score!=null?d.score.toFixed(3):'?')+'</td>' +
+      '<td><span class="tag '+execCl+'">'+execLbl+'</span></td>' +
+      '<td>'+(pending?'<button class="btn btn-primary btn-sm" onclick="approveDecision('+d.id+')">Approve</button>':'')+'</td>' +
+    '</tr>';
+  }).join(''));
+}
+
+// ── Render Control panel from cached frame ─────────────────────────────
+function renderControl(frame) {
+  const ai   = frame.ai_engine    || {};
+  const snap = frame.snapshot     || {};
+
+  // AI models
+  html('ai-status',
+    '<div>' +
+      kv('Anomaly Detector', ai.anomaly_model_ready
+          ? '<span style="color:var(--green)">&#x2713; Trained</span>'
+          : '<span style="color:var(--yellow)">&#x26A0; Not trained</span>') +
+      kv('Crash Predictor (LSTM)', ai.predictor_model_ready
+          ? '<span style="color:var(--green)">&#x2713; Trained</span>'
+          : '<span style="color:var(--yellow)">&#x26A0; Not trained yet</span>') +
+      kv('Window Size', (ai.window_size||0)+' snapshots') +
+    '</div>'
+  );
+
+  // System info
+  html('sys-info',
+    '<div>' +
+      kv('CPU Cores', snap.cpu_count||'?') +
+      kv('Total RAM',  fmtGb(snap.mem_total_gb)) +
+      kv('Uptime',    (snap.uptime_hours||'?')+' hours') +
+    '</div>'
+  );
+}
+
+function kv(label, valHtml) {
+  return '<div class="kv-row"><span class="kv-label">'+esc(label)+'</span><span class="kv-val">'+valHtml+'</span></div>';
+}
+
+// ── Master render — every SSE push ────────────────────────────────────
+function renderFrame(frame) {
+  lastFrame = frame;
+  renderOverview(frame);
+  if (activeSection === 'processes') renderProcesses(frame.top_processes || []);
+  if (activeSection === 'decisions') renderDecisions(frame.decisions     || []);
+  if (activeSection === 'control')   renderControl(frame);
+}
+
+// ── SSE connection ─────────────────────────────────────────────────────
+function connectSSE() {
+  const dot  = el('live-dot');
+  const ltxt = el('live-text');
+  const es   = new EventSource('/api/stream');
+
+  es.onopen = function() {
+    dot.className  = 'live-dot ok';
+    ltxt.textContent = 'Live';
+  };
+
+  es.onmessage = function(e) {
+    try {
+      const frame = JSON.parse(e.data);
+      if (frame.error) { console.warn('SSE error frame:', frame.error); return; }
+      renderFrame(frame);
+    } catch(err) {
+      console.error('SSE parse error:', err);
+    }
+  };
+
+  es.onerror = function() {
+    dot.className  = 'live-dot err';
+    ltxt.textContent = 'Reconnecting…';
+    // Browser auto-reconnects after 3s
+  };
+}
+
+// ── Security (on-demand) ───────────────────────────────────────────────
+async function loadSecurity() {
+  try {
+    const [q, events] = await Promise.all([
+      fetch('/api/security/quarantine').then(r=>r.json()).catch(()=>[]),
+      fetch('/api/security/events').then(r=>r.json()).catch(()=>[]),
+    ]);
+
+    if (!q.length) {
+      html('quarantine-list', '<div class="empty"><div class="empty-ico">&#x1F512;</div><div class="empty-msg">No quarantined processes</div></div>');
+    } else {
+      html('quarantine-list', '<div class="alert-list">'+q.map(function(p) {
+        return '<div class="alert-item critical">'+
+          '<div style="flex:1"><div class="alert-msg">PID '+esc(p.pid)+' &mdash; '+esc(p.name)+'</div>'+
+          '<div class="alert-meta">'+esc(p.reason)+' &middot; '+fmt(p.quarantined_at)+'</div></div>'+
+          '<button class="btn btn-ghost btn-sm" onclick="releaseQ('+p.pid+')">Release</button>'+
+        '</div>';
+      }).join('')+'</div>');
+    }
+
+    if (!events.length) {
+      html('sec-events', '<div class="empty"><div class="empty-ico">&#x1F50D;</div><div class="empty-msg">No events recorded</div></div>');
+    } else {
+      html('sec-events', '<div class="alert-list">'+events.slice(0,20).map(function(ev) {
+        const sev = (ev.severity||'info').toLowerCase();
+        const icls = sev==='critical'?'critical':sev==='high'?'warning':'info';
+        return '<div class="alert-item '+icls+'">'+
+          '<div><div class="alert-msg">'+esc(ev.description)+'</div>'+
+          '<div class="alert-meta">'+esc(ev.event_type)+' &middot; '+fmt(ev.timestamp)+'</div></div>'+
+        '</div>';
+      }).join('')+'</div>');
+    }
+  } catch(e) { console.error('loadSecurity:', e); }
+}
+
+async function releaseQ(pid) {
+  await fetch('/api/security/quarantine/'+pid+'/release', {method:'POST'});
+  toast('Released PID '+pid+' from quarantine', 'ok');
+  loadSecurity();
+}
+
+async function approveDecision(id) {
+  await fetch('/api/decisions/'+id+'/approve', {method:'POST'});
+  toast('Decision approved and queued for execution', 'ok');
+}
+
+// ── Updates (on-demand) ────────────────────────────────────────────────
+async function loadUpdates() {
+  try {
+    const sched = await fetch('/api/update/schedule').then(r=>r.json()).catch(()=>({}));
+    const upd   = lastFrame && lastFrame.update_intel ? lastFrame.update_intel : {};
+
+    html('upd-status',
+      '<div>'+
+        kv('In Progress', upd.update_in_progress
+            ? '<span style="color:var(--yellow)">Yes &#x2699;</span>'
+            : '<span style="color:var(--green)">No</span>') +
+        kv('Last Update', upd.hours_since_last_update != null
+            ? upd.hours_since_last_update+'h ago'
+            : '—') +
+      '</div>'
+    );
+
+    const wins = (sched.best_windows || []).slice(0,5);
+    const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+    if (!wins.length) {
+      html('upd-schedule', '<div class="empty"><div class="empty-ico">&#x1F4CA;</div><div class="empty-msg">Need more data to learn your schedule</div></div>');
+    } else {
+      html('upd-schedule',
+        '<table><thead><tr><th>Day</th><th>Hour</th><th>Avg CPU</th><th>Samples</th></tr></thead><tbody>'+
+        wins.map(function(w){
+          return '<tr><td>'+days[w.dow]+'</td><td>'+w.hour+':00</td>'+
+            '<td style="color:var(--green)">'+w.avg_cpu.toFixed(1)+'%</td>'+
+            '<td style="color:var(--muted)">'+w.samples+'</td></tr>';
+        }).join('')+'</tbody></table>'
+      );
+    }
+  } catch(e) { console.error('loadUpdates:', e); }
+}
+
+async function triggerUpdate() {
+  await fetch('/api/update/run', {method:'POST'});
+  toast('Update check started in background', 'ok');
+}
+
+// ── Control actions ────────────────────────────────────────────────────
+async function toggleSafeMode() {
+  safeModeOn = !safeModeOn;
+  const sw   = el('safe-switch');
+  const mb   = el('mode-badge');
+  sw.classList.toggle('on', safeModeOn);
+  mb.textContent = safeModeOn ? 'SAFE MODE' : 'AUTONOMOUS';
+  mb.className   = 'mode-badge ' + (safeModeOn ? 'safe' : 'autonomous');
+  await fetch('/api/safe_mode?enabled='+safeModeOn, {method:'PUT'}).catch(()=>{});
+  toast(safeModeOn ? 'Safe mode ON — AI will only suggest actions' : 'Autonomous mode — AI can execute actions', 'ok');
+}
+
+async function emergencyStop() {
+  if (!confirm('EMERGENCY STOP will halt ALL autonomous AI actions.\n\nContinue?')) return;
+  await fetch('/api/emergency/stop', {method:'POST'});
+  toast('Emergency stop activated — all autonomous actions paused.', 'err', 6000);
+}
+
+async function triggerRetrain() {
+  toast('Retraining AI models… this may take 1-2 minutes.', 'ok', 8000);
+  try {
+    const r = await fetch('/api/ai/retrain', {method:'POST', signal: AbortSignal.timeout(90000)});
+    const d = await r.json();
+    toast('Retrain complete: ' + JSON.stringify(d.report || d), 'ok', 6000);
+  } catch(e) {
+    toast('Retrain request timed out or failed', 'err');
+  }
+}
+
+// ── Boot ───────────────────────────────────────────────────────────────
+connectSSE();
+</script>
+</body>
+</html>

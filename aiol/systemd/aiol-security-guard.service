@@ -1,0 +1,21 @@
+[Unit]
+Description=AIOL Security Guard — Behavioral Threat Detection
+After=aiol-telemetry.service
+PartOf=aiol.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/aiol
+ExecStart=/opt/aiol/venv/bin/python -m security_guard.service
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=aiol-security
+
+AmbientCapabilities=CAP_NET_ADMIN CAP_SYS_PTRACE CAP_KILL
+
+[Install]
+WantedBy=aiol.target

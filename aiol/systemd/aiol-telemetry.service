@@ -1,0 +1,23 @@
+[Unit]
+Description=AIOL Telemetry Service — System Metrics Collector
+After=network.target
+PartOf=aiol.target
+
+[Service]
+Type=simple
+User=aiol
+Group=aiol
+WorkingDirectory=/opt/aiol
+ExecStart=/opt/aiol/venv/bin/python -m telemetry.service
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=aiol-telemetry
+
+# Give it read access to /proc and /sys
+AmbientCapabilities=CAP_NET_ADMIN CAP_SYS_PTRACE
+NoNewPrivileges=false
+
+[Install]
+WantedBy=aiol.target

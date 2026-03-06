@@ -1,0 +1,8 @@
+[Unit]
+Description=AIOL — Autonomous Intelligent Operating Layer
+Wants=aiol-telemetry.service aiol-ai-engine.service aiol-decision-engine.service
+Wants=aiol-self-heal.service aiol-security-guard.service aiol-update-intel.service
+Wants=aiol-dashboard.service
+
+[Install]
+WantedBy=multi-user.target

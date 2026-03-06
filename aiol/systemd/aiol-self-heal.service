@@ -1,0 +1,22 @@
+[Unit]
+Description=AIOL Self-Heal Service — Autonomous System Recovery
+After=aiol-decision-engine.service
+PartOf=aiol.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/aiol
+ExecStart=/opt/aiol/venv/bin/python -m self_heal.service
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=aiol-self-heal
+
+# Needs root to kill/renice processes, manage services, clear page cache
+AmbientCapabilities=CAP_KILL CAP_SYS_NICE CAP_SYS_ADMIN CAP_NET_ADMIN
+
+[Install]
+WantedBy=aiol.target

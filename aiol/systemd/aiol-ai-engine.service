@@ -1,0 +1,19 @@
+[Unit]
+Description=AIOL AI Engine — Anomaly Detection and Crash Prediction
+After=aiol-telemetry.service
+PartOf=aiol.target
+
+[Service]
+Type=simple
+User=aiol
+Group=aiol
+WorkingDirectory=/opt/aiol
+ExecStart=/opt/aiol/venv/bin/python -m ai_engine.service
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=aiol-ai-engine
+
+[Install]
+WantedBy=aiol.target

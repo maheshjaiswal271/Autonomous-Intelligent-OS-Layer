@@ -1,0 +1,148 @@
+# AIOL Decision Engine Policies
+# These rules define what the AI is allowed to do autonomously.
+# Edit this file to tune behavior without touching code.
+#
+# safe_mode: true  → Only suggest actions, never execute automatically
+# safe_mode: false → Execute autonomously (can be overridden per rule)
+
+global:
+  safe_mode: false          # Set to true for suggestion-only mode
+  audit_all: true           # Log every evaluated rule
+
+# ────────────────────────────────────────────────────────────────────────────
+# Rule format:
+#   trigger:    Event type from AI engine
+#   condition:  Python expression using event fields
+#   action:     What to do
+#   params:     Action parameters
+#   auto:       Execute automatically (true) or alert only (false)
+#   priority:   Higher = evaluated first
+#   cooldown:   Seconds before same rule fires again on same target
+# ────────────────────────────────────────────────────────────────────────────
+
+rules:
+
+  # ── Process CPU Spike ─────────────────────────────────────────────────────
+  - id: cpu_spike_renice
+    trigger: process_cpu_spike
+    condition: "score >= 0.95"
+    action: renice_process
+    params:
+      nice_value: 10        # Lower priority (0=normal, 20=lowest)
+    auto: true
+    priority: 10
+    cooldown: 60
+    description: "Lower priority of CPU-hogging processes"
+
+  - id: cpu_spike_critical_kill
+    trigger: process_cpu_spike
+    condition: "score >= 0.99 and target not in protected_processes"
+    action: kill_process
+    params:
+      signal: SIGTERM
+      escalate_after: 10   # SIGKILL after 10s if still running
+    auto: false             # Always prompt human before killing
+    priority: 5
+    cooldown: 120
+    description: "Kill runaway processes (requires human approval)"
+
+  # ── System Anomaly ────────────────────────────────────────────────────────
+  - id: anomaly_alert
+    trigger: system_anomaly
+    condition: "score >= 0.65"
+    action: alert_only
+    params: {}
+    auto: true
+    priority: 20
+    cooldown: 30
+    description: "Alert dashboard on system anomaly"
+
+  - id: anomaly_high_mem_clean
+    trigger: system_anomaly
+    condition: "snapshot.get('memory', 0) >= 85"
+    action: clear_page_cache
+    params: {}
+    auto: true
+    priority: 15
+    cooldown: 300           # Max once every 5 minutes
+    description: "Drop Linux page cache when memory is critically high"
+
+  # ── Crash/Overload Prediction ─────────────────────────────────────────────
+  - id: crash_predicted_renice_top
+    trigger: crash_predicted
+    condition: "score >= 0.80"
+    action: renice_top_processes
+    params:
+      top_n: 3
+      nice_value: 15
+    auto: true
+    priority: 10
+    cooldown: 120
+    description: "Pre-emptively lower priority of top CPU consumers"
+
+  - id: crash_predicted_alert
+    trigger: crash_predicted
+    condition: "score >= 0.70"
+    action: alert_only
+    params:
+      level: critical
+    auto: true
+    priority: 5
+    cooldown: 60
+    description: "Critical alert when crash imminent"
+
+  # ── Security Events ───────────────────────────────────────────────────────
+  - id: ransomware_freeze
+    trigger: ransomware_behavior
+    condition: "score >= 0.90"
+    action: freeze_process
+    params:
+      signal: SIGSTOP
+    auto: true
+    priority: 100           # Highest priority
+    cooldown: 0             # Always act immediately
+    description: "Freeze process exhibiting ransomware-like behavior"
+
+  - id: mass_file_change_alert
+    trigger: mass_file_change
+    condition: "score >= 0.75"
+    action: alert_and_quarantine
+    params: {}
+    auto: true
+    priority: 90
+    cooldown: 30
+    description: "Alert and quarantine mass file-modifying process"
+
+  - id: privilege_escalation_block
+    trigger: privilege_escalation
+    condition: "score >= 0.80"
+    action: kill_process
+    params:
+      signal: SIGKILL
+    auto: true
+    priority: 95
+    cooldown: 0
+    description: "Kill process attempting privilege escalation"
+
+  # ── Memory Leak Detection ─────────────────────────────────────────────────
+  - id: memory_leak_restart
+    trigger: memory_leak
+    condition: "score >= 0.75"
+    action: restart_service
+    params:
+      delay: 3
+    auto: true
+    priority: 20
+    cooldown: 600           # Don't restart more than once per 10 min
+    description: "Restart service showing memory leak pattern"
+
+  # ── Zombie Process Cleanup ────────────────────────────────────────────────
+  - id: zombie_cleanup
+    trigger: zombie_processes
+    condition: "score >= 0.5"
+    action: clean_zombies
+    params: {}
+    auto: true
+    priority: 5
+    cooldown: 300
+    description: "Clean up zombie processes"

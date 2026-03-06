@@ -1,0 +1,19 @@
+[Unit]
+Description=AIOL Update Intelligence — Idle-Window Update Scheduler
+After=aiol-telemetry.service
+PartOf=aiol.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/aiol
+ExecStart=/opt/aiol/venv/bin/python -m update_intelligence.service
+Restart=on-failure
+RestartSec=30
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=aiol-update
+
+[Install]
+WantedBy=aiol.target
